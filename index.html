@@ -1,0 +1,714 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Evolution of Operating Systems - 3D Interactive Timeline</title>
+    
+    <!-- Three.js -->
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+    
+    <!-- GSAP for animations -->
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/gsap/3.12.2/gsap.min.js"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/gsap/3.12.2/ScrollTrigger.min.js"></script>
+    
+    <!-- Google Fonts -->
+    <link href="https://fonts.googleapis.com/css2?family=Orbitron:wght@400;700;900&family=Inter:wght@300;400;600&display=swap" rel="stylesheet">
+    
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+        
+        body {
+            font-family: 'Inter', sans-serif;
+            background: #000;
+            color: #fff;
+            overflow-x: hidden;
+            min-height: 100vh;
+        }
+        
+        body::before {
+            content: '';
+            position: fixed;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            background: 
+                radial-gradient(circle at 20% 20%, rgba(0, 255, 136, 0.1) 0%, transparent 50%),
+                radial-gradient(circle at 80% 80%, rgba(0, 136, 255, 0.1) 0%, transparent 50%),
+                radial-gradient(circle at 50% 50%, rgba(255, 0, 136, 0.05) 0%, transparent 70%),
+                linear-gradient(135deg, #0a0a0a 0%, #1a1a2e 50%, #0f0f23 100%);
+            z-index: -1;
+            animation: backgroundShift 20s ease-in-out infinite;
+        }
+        
+        @keyframes backgroundShift {
+            0%, 100% { transform: scale(1) rotate(0deg); }
+            50% { transform: scale(1.1) rotate(1deg); }
+        }
+        
+        #canvas-container {
+            position: fixed;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            z-index: 1;
+        }
+        
+        .ui-overlay {
+            position: relative;
+            z-index: 10;
+            pointer-events: none;
+        }
+        
+        .ui-overlay > * {
+            pointer-events: auto;
+        }
+        
+        .loading-screen {
+            position: fixed;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            background: #000;
+            display: flex;
+            flex-direction: column;
+            justify-content: center;
+            align-items: center;
+            z-index: 100;
+            transition: opacity 0.8s ease;
+        }
+        
+        .loading-text {
+            font-family: 'Orbitron', monospace;
+            font-size: 1.5rem;
+            font-weight: 700;
+            color: #00ff88;
+            margin-bottom: 1rem;
+            text-align: center;
+        }
+        
+        .loading-bar {
+            width: 200px;
+            height: 3px;
+            background: rgba(255, 255, 255, 0.1);
+            border-radius: 2px;
+            overflow: hidden;
+        }
+        
+        .loading-progress {
+            height: 100%;
+            background: #00ff88;
+            width: 0%;
+            transition: width 0.3s ease;
+        }
+        
+        .hero-section {
+            position: absolute;
+            top: 4vw;
+            left: 3vw;
+            max-width: min(700px, 85vw);
+            opacity: 0;
+            z-index: 10;
+        }
+        
+        .hero-title {
+            font-family: 'Orbitron', monospace;
+            font-size: clamp(1rem, 4vw, 3rem);
+            font-weight: 800;
+            line-height: 1.1;
+            margin-bottom: 1vw;
+            color: #00ff88;
+        }
+        
+        .hero-subtitle {
+            font-size: clamp(0.75rem, 2vw, 1.2rem);
+            color: rgba(255, 255, 255, 0.8);
+            margin-bottom: 1.5vw;
+            line-height: 1.5;
+        }
+        
+        .timeline-nav {
+            position: fixed;
+            bottom: 2vw;
+            left: 50%;
+            transform: translateX(-50%);
+            display: flex;
+            gap: 0.3vw;
+            background: rgba(0, 0, 0, 0.8);
+            padding: 0.8vw 1.2vw;
+            border-radius: 2vw;
+            border: 1px solid rgba(0, 255, 136, 0.3);
+            z-index: 10;
+            max-width: 90vw;
+            overflow-x: auto;
+        }
+        
+        .timeline-btn {
+            padding: 0.6vw 1.2vw;
+            background: rgba(255, 255, 255, 0.1);
+            border: 1px solid rgba(255, 255, 255, 0.2);
+            border-radius: 1.5vw;
+            color: #fff;
+            cursor: pointer;
+            transition: all 0.2s ease;
+            font-family: 'Orbitron', monospace;
+            font-weight: 500;
+            font-size: clamp(0.6rem, 1.5vw, 0.8rem);
+            white-space: nowrap;
+            min-width: 8vw;
+        }
+        
+        .timeline-btn:hover {
+            background: rgba(0, 255, 136, 0.2);
+            border-color: #00ff88;
+            transform: translateY(-0.2vw);
+        }
+        
+        .timeline-btn.active {
+            background: #00ff88;
+            color: #000;
+            border-color: #00ff88;
+        }
+        
+        .info-panel {
+            position: fixed;
+            top: 2vw;
+            right: 2vw;
+            width: min(350px, 88vw);
+            max-height: 80vh;
+            background: rgba(0, 0, 0, 0.85);
+            border: 1px solid rgba(0, 255, 136, 0.3);
+            border-radius: 1.5vw;
+            padding: 1.5vw;
+            opacity: 0;
+            transform: translateX(100%);
+            z-index: 10;
+            overflow-y: auto;
+        }
+        
+        .info-panel h3 {
+            font-family: 'Orbitron', monospace;
+            font-size: 1.5rem;
+            margin-bottom: 1rem;
+            color: #00ff88;
+        }
+        
+        .info-panel p {
+            line-height: 1.6;
+            color: rgba(255, 255, 255, 0.8);
+            margin-bottom: 1rem;
+        }
+        
+        .info-panel .stats {
+            display: grid;
+            grid-template-columns: 1fr 1fr;
+            gap: 1rem;
+            margin-top: 1.5rem;
+        }
+        
+        .projects-section {
+            margin-top: 2rem;
+            padding-top: 1.5rem;
+            border-top: 1px solid rgba(255, 255, 255, 0.1);
+        }
+        
+        .projects-title {
+            font-family: 'Orbitron', monospace;
+            font-size: 1.1rem;
+            color: #0088ff;
+            margin-bottom: 1rem;
+        }
+        
+        .project-card {
+            background: rgba(255, 255, 255, 0.05);
+            border: 1px solid rgba(255, 255, 255, 0.1);
+            border-radius: 12px;
+            padding: 1rem;
+            margin-bottom: 1rem;
+            transition: all 0.3s ease;
+        }
+        
+        .project-card:hover {
+            background: rgba(255, 255, 255, 0.08);
+            border-color: #00ff88;
+            transform: translateY(-2px);
+        }
+        
+        .project-name {
+            font-weight: 600;
+            color: #fff;
+            margin-bottom: 0.5rem;
+        }
+        
+        .project-meta {
+            display: flex;
+            gap: 1rem;
+            margin-bottom: 0.75rem;
+            font-size: 0.85rem;
+        }
+        
+        .project-type {
+            color: #00ff88;
+        }
+        
+        .project-developers {
+            color: #0088ff;
+        }
+        
+        .project-status {
+            padding: 0.2rem 0.6rem;
+            border-radius: 12px;
+            font-size: 0.75rem;
+            font-weight: 600;
+        }
+        
+        .status-completed {
+            background: rgba(0, 255, 136, 0.2);
+            color: #00ff88;
+            border: 1px solid #00ff88;
+        }
+        
+        .status-active {
+            background: rgba(0, 136, 255, 0.2);
+            color: #0088ff;
+            border: 1px solid #0088ff;
+        }
+        
+        .project-features {
+            margin-top: 0.75rem;
+        }
+        
+        .feature-tag {
+            display: inline-block;
+            background: rgba(255, 255, 255, 0.1);
+            padding: 0.3rem 0.6rem;
+            border-radius: 8px;
+            font-size: 0.75rem;
+            margin-right: 0.5rem;
+            margin-bottom: 0.3rem;
+            color: rgba(255, 255, 255, 0.8);
+        }
+        
+        .programmer-stats {
+            margin-top: 1.5rem;
+            padding-top: 1rem;
+            border-top: 1px solid rgba(255, 255, 255, 0.1);
+        }
+        
+        .programmer-title {
+            font-family: 'Orbitron', monospace;
+            font-size: 1rem;
+            color: #ff0088;
+            margin-bottom: 0.75rem;
+        }
+        
+        .tech-stack {
+            display: flex;
+            flex-wrap: wrap;
+            gap: 0.5rem;
+            margin-bottom: 1rem;
+        }
+        
+        .tech-tag {
+            background: linear-gradient(45deg, #ff0088, #ff6b6b);
+            padding: 0.2rem 0.6rem;
+            border-radius: 6px;
+            font-size: 0.7rem;
+            font-weight: 600;
+            color: #fff;
+        }
+        
+        .code-metrics {
+            display: grid;
+            grid-template-columns: 1fr 1fr;
+            gap: 0.75rem;
+            font-size: 0.85rem;
+        }
+        
+        .metric-item {
+            display: flex;
+            justify-content: space-between;
+            padding: 0.4rem;
+            background: rgba(255, 255, 255, 0.05);
+            border-radius: 6px;
+        }
+        
+        .metric-label {
+            color: rgba(255, 255, 255, 0.6);
+        }
+        
+        .metric-value {
+            color: #00ff88;
+            font-family: 'Orbitron', monospace;
+            font-weight: 600;
+        }
+        
+        .github-link {
+            display: inline-block;
+            margin-top: 0.75rem;
+            padding: 0.4rem 0.8rem;
+            background: rgba(0, 0, 0, 0.8);
+            border: 1px solid #00ff88;
+            border-radius: 6px;
+            color: #00ff88;
+            text-decoration: none;
+            font-size: 0.8rem;
+            font-family: 'Orbitron', monospace;
+            transition: all 0.3s ease;
+        }
+        
+        .github-link:hover {
+            background: rgba(0, 255, 136, 0.1);
+            transform: translateY(-1px);
+        }
+        
+        .os-comparison {
+            margin-top: 2rem;
+            padding: 1rem;
+            background: rgba(0, 0, 0, 0.5);
+            border-radius: 12px;
+            border: 1px solid rgba(255, 255, 255, 0.1);
+        }
+        
+        .os-title {
+            font-family: 'Orbitron', monospace;
+            font-size: 1.2rem;
+            color: #0088ff;
+            margin-bottom: 1rem;
+            text-align: center;
+        }
+        
+        .os-grid {
+            display: grid;
+            grid-template-columns: repeat(3, 1fr);
+            gap: 1rem;
+        }
+        
+        .os-card {
+            background: rgba(255, 255, 255, 0.05);
+            border: 1px solid rgba(255, 255, 255, 0.1);
+            border-radius: 8px;
+            padding: 1rem;
+            text-align: center;
+            transition: all 0.3s ease;
+        }
+        
+        .os-card:hover {
+            background: rgba(255, 255, 255, 0.08);
+            transform: translateY(-2px);
+        }
+        
+        .os-card h4 {
+            margin-bottom: 0.5rem;
+            color: #fff;
+        }
+        
+        .os-card p {
+            font-size: 0.8rem;
+            color: rgba(255, 255, 255, 0.7);
+            margin-bottom: 0.5rem;
+        }
+        
+        .os-market-share {
+            font-size: 1.1rem;
+            font-weight: 700;
+            color: #00ff88;
+        }
+        
+        .stat-item {
+            text-align: center;
+        }
+        
+        .stat-value {
+            font-family: 'Orbitron', monospace;
+            font-size: 1.2rem;
+            font-weight: 700;
+            color: #0088ff;
+        }
+        
+        .stat-label {
+            font-size: 0.8rem;
+            color: rgba(255, 255, 255, 0.6);
+            margin-top: 0.25rem;
+        }
+        
+        .controls {
+            position: fixed;
+            top: 2vw;
+            left: 2vw;
+            display: flex;
+            flex-direction: column;
+            gap: 0.8vw;
+            z-index: 10;
+        }
+        
+        .control-btn {
+            width: 4vw;
+            height: 4vw;
+            min-width: 35px;
+            min-height: 35px;
+            border-radius: 1vw;
+            background: rgba(0, 0, 0, 0.8);
+            border: 1px solid rgba(0, 255, 136, 0.3);
+            color: #00ff88;
+            cursor: pointer;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            transition: all 0.2s ease;
+            font-size: clamp(0.8rem, 1.2vw, 1rem);
+        }
+        
+        .control-btn:hover {
+            background: rgba(0, 255, 136, 0.2);
+            border-color: #00ff88;
+            transform: scale(1.05);
+        }
+        
+        @media (max-width: 768px) {
+            .hero-section {
+                top: 5vw;
+                left: 3vw;
+                right: 3vw;
+                max-width: none;
+                text-align: center;
+            }
+            
+            .hero-title {
+                font-size: clamp(1rem, 5vw, 2.5rem);
+                text-align: center;
+            }
+            
+            .hero-subtitle {
+                font-size: clamp(0.7rem, 2.5vw, 1.1rem);
+                text-align: center;
+                padding: 0 2vw;
+            }
+            
+            .info-panel {
+                width: 94vw;
+                right: 3vw;
+                left: 3vw;
+                top: auto;
+                bottom: 18vw;
+                max-height: 65vh;
+                padding: 2vw;
+            }
+            
+            .timeline-nav {
+                bottom: 3vw;
+                padding: 1vw 1.5vw;
+                gap: 0.5vw;
+                width: 94vw;
+            }
+            
+            .timeline-btn {
+                font-size: clamp(0.55rem, 2vw, 0.7rem);
+                padding: 0.8vw 1.5vw;
+                min-width: 10vw;
+            }
+            
+            .controls {
+                top: auto;
+                bottom: 10vw;
+                left: 3vw;
+                flex-direction: row;
+                gap: 1vw;
+            }
+            
+            .control-btn {
+                width: 8vw;
+                height: 8vw;
+                min-width: 40px;
+                min-height: 40px;
+                font-size: clamp(0.7rem, 1.5vw, 0.9rem);
+            }
+            
+            .os-grid {
+                grid-template-columns: 1fr;
+                gap: 1vw;
+            }
+            
+            .os-card {
+                padding: 1.5vw;
+            }
+            
+            .project-card {
+                padding: 1.5vw;
+                margin-bottom: 1.5vw;
+            }
+            
+            .code-metrics {
+                grid-template-columns: 1fr;
+                gap: 1vw;
+            }
+            
+            .tech-stack {
+                gap: 0.5vw;
+            }
+            
+            .tech-tag {
+                font-size: clamp(0.6rem, 1.5vw, 0.7rem);
+                padding: 0.3vw 0.8vw;
+            }
+        }
+        
+        @media (max-width: 480px) {
+            .hero-section {
+                top: 4vw;
+            }
+            
+            .hero-title {
+                font-size: clamp(0.9rem, 6vw, 2rem);
+            }
+            
+            .hero-subtitle {
+                font-size: clamp(0.65rem, 3vw, 1rem);
+            }
+            
+            .info-panel {
+                bottom: 15vw;
+                max-height: 55vh;
+                padding: 2.5vw;
+            }
+            
+            .timeline-nav {
+                bottom: 2vw;
+                padding: 1.2vw 2vw;
+            }
+            
+            .timeline-btn {
+                font-size: clamp(0.5rem, 2.5vw, 0.65rem);
+                padding: 1vw 2vw;
+                min-width: 12vw;
+            }
+            
+            .controls {
+                bottom: 8vw;
+                gap: 1.5vw;
+            }
+            
+            .control-btn {
+                width: 10vw;
+                height: 10vw;
+                min-width: 35px;
+                min-height: 35px;
+                font-size: clamp(0.6rem, 2vw, 0.8rem);
+            }
+            
+            .os-card {
+                padding: 2vw;
+            }
+            
+            .project-card {
+                padding: 2vw;
+            }
+            
+            .tech-tag {
+                font-size: clamp(0.55rem, 2vw, 0.65rem);
+            }
+        }
+    </style>
+</head>
+<body>
+    <div class="loading-screen" id="loadingScreen">
+        <div class="loading-text">EVOLUTION OF OS</div>
+        <div class="loading-bar">
+            <div class="loading-progress" id="loadingProgress"></div>
+        </div>
+    </div>
+    
+    <div id="canvas-container"></div>
+    
+    <div class="ui-overlay">
+        <div class="hero-section" id="heroSection">
+            <h1 class="hero-title">Evolution of Operating Systems</h1>
+            <p class="hero-subtitle">Journey through the history of computing from mainframes to modern AI-powered systems</p>
+        </div>
+        
+        <div class="controls">
+            <button class="control-btn" id="playBtn" title="Play/Pause Animation">▶</button>
+            <button class="control-btn" id="resetBtn" title="Reset View">↺</button>
+            <button class="control-btn" id="soundBtn" title="Toggle Sound">🔊</button>
+        </div>
+        
+        <div class="info-panel" id="infoPanel">
+            <h3 id="osTitle">Operating System</h3>
+            <p id="osDescription">Select an era to explore</p>
+            <div class="stats">
+                <div class="stat-item">
+                    <div class="stat-value" id="yearStat">-</div>
+                    <div class="stat-label">Year</div>
+                </div>
+                <div class="stat-item">
+                    <div class="stat-value" id="usersStat">-</div>
+                    <div class="stat-label">Users</div>
+                </div>
+                <div class="stat-item">
+                    <div class="stat-value" id="memoryStat">-</div>
+                    <div class="stat-label">Memory</div>
+                </div>
+                <div class="stat-item">
+                    <div class="stat-value" id="costStat">-</div>
+                    <div class="stat-label">Cost</div>
+                </div>
+            </div>
+            
+            <div class="programmer-stats" id="programmerStats" style="display: none;">
+                <h4 class="programmer-title">Programmer Insights</h4>
+                <div class="tech-stack" id="techStack"></div>
+                <div class="code-metrics" id="codeMetrics"></div>
+            </div>
+            
+            <div class="projects-section" id="projectsSection" style="display: none;">
+                <h4 class="projects-title">Key Projects</h4>
+                <div id="projectsList"></div>
+            </div>
+            
+            <div class="os-comparison" id="osComparison">
+                <h3 class="os-title">Modern OS Landscape</h3>
+                <div class="os-grid">
+                    <div class="os-card">
+                        <h4>🪟 Windows</h4>
+                        <p>Desktop & Enterprise</p>
+                        <div class="os-market-share">72%</div>
+                        <p>Market Share</p>
+                    </div>
+                    <div class="os-card">
+                        <h4>🐧 Linux</h4>
+                        <p>Servers & Development</p>
+                        <div class="os-market-share">96%</div>
+                        <p>Server Market</p>
+                    </div>
+                    <div class="os-card">
+                        <h4>🍎 macOS</h4>
+                        <p>Creative & Mobile</p>
+                        <div class="os-market-share">15%</div>
+                        <p>Desktop Share</p>
+                    </div>
+                </div>
+            </div>
+        </div>
+        
+        <nav class="timeline-nav">
+            <button class="timeline-btn active" data-era="1950">1950s</button>
+            <button class="timeline-btn" data-era="1960">1960s</button>
+            <button class="timeline-btn" data-era="1970">1970s</button>
+            <button class="timeline-btn" data-era="1980">1980s</button>
+            <button class="timeline-btn" data-era="1990">1990s</button>
+            <button class="timeline-btn" data-era="2000">2000s</button>
+            <button class="timeline-btn" data-era="2010">2010s</button>
+            <button class="timeline-btn" data-era="2020">2020s</button>
+        </nav>
+    </div>
+    
+    <script src="script.js"></script>
+</body>
+</html>
